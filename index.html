@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diagrama Físico - Modelo Power BI</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --dim-fill: #dbeafe; --dim-border: #3b82f6; --dim-text: #1e3a8a;
+      --fact-fill: #fef3c7; --fact-border: #f59e0b; --fact-text: #78350f;
+      --meas-fill: #d1fae5; --meas-border: #10b981; --meas-text: #064e3b;
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --txt: #111827;
+      --sub: #6b7280;
+      --border: #e2e8f0;
+      --shadow: 0 2px 10px rgba(0,0,0,0.10);
+      --field-border: #f1f5f9;
+      --line-color: #94a3b8;
+    }
+
+    body.dark {
+      --dim-fill: #1e3a8a; --dim-border: #60a5fa; --dim-text: #bfdbfe;
+      --fact-fill: #78350f; --fact-border: #fbbf24; --fact-text: #fef3c7;
+      --meas-fill: #064e3b; --meas-border: #34d399; --meas-text: #a7f3d0;
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --txt: #f1f5f9;
+      --sub: #94a3b8;
+      --border: #334155;
+      --shadow: 0 2px 14px rgba(0,0,0,0.4);
+      --field-border: #334155;
+      --line-color: #64748b;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: var(--bg);
+      color: var(--txt);
+      min-height: 100vh;
+      transition: background .25s, color .25s;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .topbar h1 { font-size: 17px; font-weight: 700; }
+    .topbar p  { font-size: 12px; color: var(--sub); margin-top: 3px; }
+
+    .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; }
+    .leg-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--sub); }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+    .sw-dim  { background: var(--dim-fill);  border: 1.5px solid var(--dim-border); }
+    .sw-fact { background: var(--fact-fill); border: 1.5px solid var(--fact-border); }
+    .sw-meas { background: var(--meas-fill); border: 1.5px solid var(--meas-border); }
+
+    .btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--txt);
+      border-radius: 8px;
+      padding: 7px 14px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+      transition: box-shadow .15s, transform .15s;
+    }
+    .btn:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
+
+    .board-wrap { overflow: auto; padding: 24px; }
+
+    .board { position: relative; width: 2500px; height: 1500px; }
+
+    svg.lines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .tbl {
+      position: absolute;
+      z-index: 2;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      font-size: 11.5px;
+      background: var(--panel);
+      transition: background .25s, border-color .25s, box-shadow .15s;
+    }
+    .tbl:hover { box-shadow: 0 6px 24px rgba(0,0,0,0.18); z-index: 10; }
+
+    .tbl.dim  { border: 1.5px solid var(--dim-border); }
+    .tbl.fact { border: 1.5px solid var(--fact-border); }
+    .tbl.meas { border: 1.5px solid var(--meas-border); }
+
+    .tbl-hd {
+      padding: 9px 12px;
+      font-weight: 700;
+      font-size: 11.5px;
+      border-bottom: 1px solid rgba(0,0,0,0.08);
+      word-break: break-word;
+      line-height: 1.3;
+    }
+    .tbl.dim  .tbl-hd { background: var(--dim-fill);  color: var(--dim-text); }
+    .tbl.fact .tbl-hd { background: var(--fact-fill); color: var(--fact-text); }
+    .tbl.meas .tbl-hd { background: var(--meas-fill); color: var(--meas-text); }
+
+    .fields { list-style: none; padding: 5px 0; max-height: 230px; overflow-y: auto; }
+    .fields li {
+      padding: 3px 12px;
+      color: var(--sub);
+      font-size: 11px;
+      border-bottom: 1px dashed var(--field-border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.75;
+    }
+    .fields li:last-child { border-bottom: none; }
+    .badge { font-size: 10px; color: var(--sub); margin-right: 4px; opacity: .7; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div>
+      <h1>Diagrama físico del modelo de datos</h1>
+      <p>Distribución ampliada · relaciones con espacio para respirar</p>
+    </div>
+    <div class="controls">
+      <div class="legend">
+        <div class="leg-item"><span class="swatch sw-dim"></span>Dimensión</div>
+        <div class="leg-item"><span class="swatch sw-fact"></span>Hecho</div>
+        <div class="leg-item"><span class="swatch sw-meas"></span>Medidas</div>
+      </div>
+      <button class="btn" id="themeBtn">🌙 Modo oscuro</button>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div class="board" id="board">
+
+      <svg class="lines" id="lines" viewBox="0 0 2500 1500" width="2500" height="1500">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke"
+                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+      </svg>
+
+      <!-- ══════════════════════════════════════════
+           FILA 0 — Dimensiones  (top: 40)
+           Columnas en x: 40, 320, 610, 900, 1200, 1500, 1800
+      ══════════════════════════════════════════ -->
+
+      <div class="tbl dim" id="t0" style="left:40px; top:40px; width:210px;">
+        <div class="tbl-hd">sit_pbix_traveltramo_v</div>
+        <ul class="fields">
+          <li>kilometers</li>
+          <li>sit_stretch_id</li>
+          <li>tramo</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t1" style="left:330px; top:40px; width:215px;">
+        <div class="tbl-hd">sit_pbix_travelveh_v</div>
+        <ul class="fields">
+          <li><span class="badge">Σ</span>a_asset_id</li>
+          <li>Camion</li>
+          <li>marca</li>
+          <li>modelo</li>
+          <li>patente</li>
+          <li><span class="badge">Σ</span>performancewithload</li>
+          <li>vehiculo</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t2" style="left:630px; top:40px; width:200px;">
+        <div class="tbl-hd">Centro de Costos</div>
+        <ul class="fields">
+          <li>Centro de Costos</li>
+          <li>Subdepartamento</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t3" style="left:920px; top:40px; width:215px;">
+        <div class="tbl-hd">Conceptos_Remuneracion</div>
+        <ul class="fields">
+          <li>Categoria</li>
+          <li>Concepto</li>
+          <li>Tipo</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t4" style="left:1225px; top:40px; width:180px;">
+        <div class="tbl-hd">Carga_Datos</div>
+        <ul class="fields">
+          <li>Ultima Actualizacion</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t5" style="left:1500px; top:40px; width:195px;">
+        <div class="tbl-hd">Opciones Sueldo</div>
+        <ul class="fields">
+          <li>id_opcion_remu</li>
+          <li>tipo remuneracion</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t6" style="left:1800px; top:40px; width:210px;">
+        <div class="tbl-hd">EstructuraFiniquito</div>
+        <ul class="fields">
+          <li>ID</li>
+          <li>Nivel_1_Grupo</li>
+          <li>Nivel_2_Concepto</li>
+        </ul>
+      </div>
+
+      <!-- ══════════════════════════════════════════
+           FILA 1 — Tablas de hechos  (top: 330)
+           Mismas columnas x que fila 0
+      ══════════════════════════════════════════ -->
+
+      <div class="tbl fact" id="t7" style="left:40px; top:330px; width:210px;">
+        <div class="tbl-hd">nomina_aus</div>
+        <ul class="fields">
+          <li>c_bpartner_id</li>
+          <li>datefin</li>
+          <li>dateini</li>
+          <li>days</li>
+          <li>fecha rango</li>
+          <li>nametype</li>
+          <li>sit_typeabsenteeism</li>
+          <li>year</li>
+        </ul>
+      </div>
+
+      <div class="tbl fact" id="t8" style="left:330px; top:330px; width:215px;">
+        <div class="tbl-hd">sit_pbix_travelta_v</div>
+        <ul class="fields">
+          <li>c_bpartner_id</li>
+          <li>c_orderline_id</li>
+          <li>c_project_id</li>
+          <li>commissionfunc</li>
+          <li>Conductor</li>
+          <li>datepromised</li>
+          <li>enddatetravel</li>
+          <li>estadoadm</li>
+          <li>Estimado</li>
+        </ul>
+      </div>
+
+      <div class="tbl fact" id="t9" style="left:630px; top:330px; width:215px;">
+        <div class="tbl-hd">sit_pbix_recogndebt_v</div>
+        <ul class="fields">
+          <li>ad_client_id</li>
+          <li>ad_org_id</li>
+          <li>amount</li>
+          <li>c_bpartner_id</li>
+          <li>c_currency_id</li>
+          <li>created</li>
+          <li>datetrx</li>
+        </ul>
+      </div>
+
+      <div class="tbl fact" id="t10" style="left:920px; top:330px; width:215px;">
+        <div class="tbl-hd">sit_pbix_nominaremu_v</div>
+        <ul class="fields">
+          <li>c_bpartner_id</li>
+          <li>catconcepto</li>
+          <li>ccosto</li>
+          <li>dateacct</li>
+          <li>fiscalyear</li>
+          <li>mes</li>
+          <li>Mes_Apto_Finiquito</li>
+          <li>monto</li>
+          <li>name</li>
+        </ul>
+      </div>
+
+      <div class="tbl fact" id="t11" style="left:1225px; top:330px; width:215px;">
+        <div class="tbl-hd">sit_pbix_nominaeven_v</div>
+        <ul class="fields">
+          <li>a_asset_id</li>
+          <li>c_bpartner_id</li>
+          <li>dateeve</li>
+          <li>eventreason</li>
+          <li>isactive</li>
+          <li>name</li>
+          <li>note</li>
+        </ul>
+      </div>
+
+      <div class="tbl fact" id="t12" style="left:1530px; top:330px; width:215px;">
+        <div class="tbl-hd">sit_pbix_nominatiat_v</div>
+        <ul class="fields">
+          <li>c_bpartner_id</li>
+          <li>catconcepto</li>
+          <li>ccosto</li>
+          <li>created</li>
+          <li>dateacct</li>
+          <li>fiscalyear</li>
+          <li>mes</li>
+          <li>monto</li>
+          <li>name</li>
+        </ul>
+      </div>
+
+      <!-- ══════════════════════════════════════════
+           FILA 2 — Dimensiones intermedias  (top: 730)
+      ══════════════════════════════════════════ -->
+
+      <div class="tbl dim" id="t13" style="left:40px; top:730px; width:200px;">
+        <div class="tbl-hd">Calendario Global</div>
+        <ul class="fields">
+          <li>Año</li>
+          <li>AñoMes</li>
+          <li>Día</li>
+          <li>EsHabil</li>
+          <li>Fecha</li>
+          <li>Mes</li>
+          <li>MesN</li>
+          <li>TrimestreN</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t14" style="left:330px; top:730px; width:215px;">
+        <div class="tbl-hd">sit_pbix_nominaempl_v</div>
+        <ul class="fields">
+          <li>c_bpartner_id</li>
+          <li>created</li>
+          <li>enddate</li>
+          <li>isactive</li>
+          <li>name</li>
+          <li>rut</li>
+          <li>saldovac</li>
+          <li>startdate</li>
+          <li>status</li>
+        </ul>
+      </div>
+
+      <div class="tbl dim" id="t15" style="left:630px; top:730px; width:210px;">
+        <div class="tbl-hd">sit_pbix_fotosEmpl_bd</div>
+        <ul class="fields">
+          <li>c_bpartner_id</li>
+          <li>foto_thumb</li>
+        </ul>
+      </div>
+
+      <!-- Medidas — columna derecha -->
+      <div class="tbl meas" id="t18" style="left:2100px; top:730px; width:235px;">
+        <div class="tbl-hd">Medidas</div>
+        <ul class="fields">
+          <li>% Comisión sobre Ventas</li>
+          <li>% de Ausentismo</li>
+          <li>% MoM Q</li>
+          <li>% Participación Eventos</li>
+          <li>% Sueldo sobre Ventas</li>
+          <li>% Ventas del Conductor</li>
+          <li>% YoY Q</li>
+          <li>Accidentes_x_1000km</li>
+          <li>Antigüedad Meses</li>
+        </ul>
+      </div>
+
+      <!-- ══════════════════════════════════════════
+           FILA 3 — Combustible  (top: 1130)
+      ══════════════════════════════════════════ -->
+
+      <div class="tbl fact" id="t16" style="left:40px; top:1130px; width:250px;">
+        <div class="tbl-hd">sit_pbix_guiascombust_v</div>
+        <ul class="fields">
+          <li>fecha_final</li>
+          <li>fecha_inicio</li>
+          <li>fuente_odometro_final</li>
+          <li>km_por_litro</li>
+          <li>km_recorridos</li>
+          <li>litros_atp_hasta_cierre</li>
+          <li>litros_cada_100km</li>
+          <li>litros_intermedios_cop_pec</li>
+        </ul>
+      </div>
+
+      <div class="tbl fact" id="t17" style="left:380px; top:1130px; width:260px;">
+        <div class="tbl-hd">sit_pbix_guiascombustible_detalle_v</div>
+        <ul class="fields">
+          <li>a_asset_id</li>
+          <li>c_bpartner_id</li>
+          <li>fecha_final</li>
+          <li>fecha_inicio</li>
+          <li>km_por_litro</li>
+          <li>km_recorridos</li>
+          <li>litros_atp_hasta_final</li>
+          <li>litros_cada_100km</li>
+        </ul>
+      </div>
+
+    </div><!-- /.board -->
+  </div>
+
+  <script>
+    /* ── Theme ── */
+    document.getElementById('themeBtn').addEventListener('click', function () {
+      document.body.classList.toggle('dark');
+      this.textContent = document.body.classList.contains('dark')
+        ? '☀️ Modo claro' : '🌙 Modo oscuro';
+      setTimeout(drawLines, 50);
+    });
+
+    /* ── Helpers ── */
+    const svgEl = document.getElementById('lines');
+    const board = document.getElementById('board');
+    const NS    = 'http://www.w3.org/2000/svg';
+
+    function edge(id, side) {
+      const el = document.getElementById(id);
+      const er = el.getBoundingClientRect();
+      const br = board.getBoundingClientRect();
+      const x  = er.left - br.left, y = er.top - br.top;
+      const w  = er.width,          h = er.height;
+      if (side === 'top')    return [x + w / 2, y];
+      if (side === 'bottom') return [x + w / 2, y + h];
+      if (side === 'left')   return [x,          y + h / 2];
+      if (side === 'right')  return [x + w,       y + h / 2];
+    }
+
+    function line(a, as, b, bs, dashed) {
+      const [x1, y1] = edge(a, as);
+      const [x2, y2] = edge(b, bs);
+      const p = document.createElementNS(NS, 'path');
+
+      let d;
+      /* Vertical-first elbow for top/bottom connections,
+         horizontal-first elbow for left/right connections */
+      if (as === 'bottom' || as === 'top') {
+        const my = (y1 + y2) / 2;
+        d = `M${x1} ${y1} L${x1} ${my} L${x2} ${my} L${x2} ${y2}`;
+      } else {
+        const mx = (x1 + x2) / 2;
+        d = `M${x1} ${y1} L${mx} ${y1} L${mx} ${y2} L${x2} ${y2}`;
+      }
+
+      p.setAttribute('d', d);
+      p.setAttribute('fill', 'none');
+      p.setAttribute('stroke', document.body.classList.contains('dark') ? '#64748b' : '#94a3b8');
+      p.setAttribute('stroke-width', '1.8');
+      p.setAttribute('marker-end', 'url(#arr)');
+      if (dashed) p.setAttribute('stroke-dasharray', '7 5');
+      svgEl.appendChild(p);
+    }
+
+    function drawLines() {
+      [...svgEl.querySelectorAll('path:not(marker path)')].forEach(e => e.remove());
+
+      /* ── Dimensiones → hechos ── */
+      line('t0','bottom','t8','top');           // Tramo → Travelta
+      line('t1','bottom','t8','top');           // Vehículo → Travelta
+      line('t1','bottom','t16','top');          // Vehículo → Guías combust.
+      line('t1','bottom','t17','top');          // Vehículo → Guías detalle
+      line('t1','right','t11','top');           // Vehículo → Nominaeven (a_asset_id)
+
+      line('t2','bottom','t10','top');          // Centro Costos → Nominaremu
+      line('t2','right','t12','top');           // Centro Costos → Nominatiat
+
+      line('t3','bottom','t10','top');          // Conceptos Remu → Nominaremu
+      line('t5','bottom','t12','top');          // Opciones Sueldo → Nominatiat
+      line('t6','bottom','t10','right');        // EstructuraFiniquito → Nominaremu
+
+      /* ── Nominaempl → hechos ── */
+      line('t14','left', 't7', 'bottom');       // → nomina_aus
+      line('t14','top',  't9', 'bottom');       // → recogndebt
+      line('t14','right','t10','bottom');       // → nominaremu
+      line('t14','right','t11','bottom');       // → nominaeven
+      line('t14','right','t12','bottom');       // → nominatiat
+
+      /* ── FotosEmpl → Nominaempl (dashed) ── */
+      line('t15','left','t14','right', true);
+
+      /* ── Calendario Global → hechos ── */
+      line('t13','top',  't7', 'bottom');
+      line('t13','top',  't8', 'bottom');
+      line('t13','right','t10','bottom');
+      line('t13','right','t12','bottom');
+    }
+
+    setTimeout(drawLines, 200);
+    window.addEventListener('resize', drawLines);
+  </script>
+
+</body>
+</html>
